@@ -19,7 +19,7 @@ class NSOPatch(ips.Patch):
         # always use IPS32
         super().__init__(True)
 
-    def add_record(self, offset: int, content: any, rle_size: int=-1) -> None:
+    def add_record(self, offset: int, content: any, rle_size: int = -1) -> None:
         # NSO files have a 0x100 byte header which is not accounted
         # for in Ghidra/IDA but is accounted for in the IPS
         return super().add_record(offset + 0x100, content, rle_size)
@@ -139,14 +139,14 @@ def _patch_heat_room_damage(patch: ips.Patch, version: str) -> None:
     # in CHeatRoomComponent::CanDamage, skip gravity suit check by jumping to final check in function
     # b #0x64
     can_damage = {
-        "1.0.0": (0x00a25248, bytes.fromhex("19000014")),
-        "2.1.0": (0x00a27a88, bytes.fromhex("19000014")),
+        "1.0.0": (0x00A25248, bytes.fromhex("19000014")),
+        "2.1.0": (0x00A27A88, bytes.fromhex("19000014")),
     }
 
     # in samus's LIFE, remove the HEAT|LAVA damage source check
     # tbnz w8,#1; tst w8,wzr
     gravity_heat_protection = {
-        "1.0.0": (0x011232ac, bytes.fromhex("88020837 1F011F6A")),
+        "1.0.0": (0x011232AC, bytes.fromhex("88020837 1F011F6A")),
         "2.1.0": (0x01167148, bytes.fromhex("88020837 1F011F6A")),
     }
 
