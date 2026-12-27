@@ -15,18 +15,18 @@ patches_source = this_folder.joinpath("exefs_sources")
 
 
 class NSOPatch(ips.Patch):
-    def __init__(self):
+    def __init__(self) -> None:
         # always use IPS32
         super().__init__(True)
 
-    def add_record(self, offset, content, rle_size=-1):
+    def add_record(self, offset: int, content: any, rle_size: int = -1) -> None:
         # NSO files have a 0x100 byte header which is not accounted
         # for in Ghidra/IDA but is accounted for in the IPS
         return super().add_record(offset + 0x100, content, rle_size)
 
 
 class VersionedPatch(dict):
-    def __missing__(self, key):
+    def __missing__(self, key: str) -> any:
         return self[max(self.keys())]
 
     # use the highest version with a patch defined
@@ -57,7 +57,7 @@ class AsmPatch:
         return self.versions[version].offset, self._data(version)
 
 
-def _patch_corpius(patch: ips.Patch, version: str):
+def _patch_corpius(patch: ips.Patch, version: str) -> None:
     # patches corpius to not give the phantom cloak, and not to display the
     # "Upgrading suit for Aeion compatibility" message which causes softlocks
     grant_item_none = VersionedPatch(
@@ -78,7 +78,7 @@ def _patch_corpius(patch: ips.Patch, version: str):
         patch.add_record(offset, data)
 
 
-def _add_version_sentinel(patch: ips.Patch, version: str):
+def _add_version_sentinel(patch: ips.Patch, version: str) -> None:
     # Replace `IsInSTEAM_PC_FINAL_RETAIL` with a custom name, so lua code can know if the exefs was properly patched
     randomized_sentinel = {
         "1.0.0": (0x0158C3C2, b"HasRandomizerPatches\x00"),
@@ -112,13 +112,13 @@ debug_input = AsmPatch(
 )
 
 
-def _add_debug_input(patch: ips.Patch, version: str):
+def _add_debug_input(patch: ips.Patch, version: str) -> None:
     offset, data = debug_input.patch(version)
     if offset is not None:
         patch.add_record(offset, data)
 
 
-def _patch_door_lock_buffer(patch: ips.Patch, version: str):
+def _patch_door_lock_buffer(patch: ips.Patch, version: str) -> None:
     """Update capacities in unknown allocator to avoid doorlock crash
     changes size of buffer inside data field initializer (I think)
     size of linked-list buffer increased from 500 to 1000.
@@ -135,16 +135,37 @@ def _patch_door_lock_buffer(patch: ips.Patch, version: str):
     patch.add_record(offset, data)
 
 
+def _patch_heat_room_damage(patch: ips.Patch, version: str) -> None:
+    # in CHeatRoomComponent::CanDamage, skip gravity suit check by jumping to final check in function
+    # b #0x64
+    can_damage = {
+        "1.0.0": (0x00A25248, bytes.fromhex("19000014")),
+        "2.1.0": (0x00A27A88, bytes.fromhex("19000014")),
+    }
+
+    # in samus's LIFE, remove the HEAT|LAVA damage source check
+    # tbnz w8,#1; tst w8,wzr
+    gravity_heat_protection = {
+        "1.0.0": (0x011232AC, bytes.fromhex("88020837 1F011F6A")),
+        "2.1.0": (0x01167148, bytes.fromhex("88020837 1F011F6A")),
+    }
+
+    for p in [can_damage, gravity_heat_protection]:
+        offset, data = p[version]
+        patch.add_record(offset, data)
+
+
 def create_patch(version: str) -> bytes:
     patch = NSOPatch()
     _patch_corpius(patch, version)
     _add_version_sentinel(patch, version)
     _add_debug_input(patch, version)
     _patch_door_lock_buffer(patch, version)
+    _patch_heat_room_damage(patch, version)
     return bytes(patch)
 
 
-def main():
+def main() -> None:
     exefs_patches: Path = this_folder.parent.joinpath("src", "open_dread_rando", "files", "exefs_patches")
 
     exefs_patches.mkdir(parents=True, exist_ok=True)
