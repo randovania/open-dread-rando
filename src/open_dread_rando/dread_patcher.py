@@ -22,6 +22,7 @@ from open_dread_rando.misc_patches.exefs import patch_exefs
 from open_dread_rando.misc_patches.model_patcher import generate_custom_models
 from open_dread_rando.misc_patches.sprite_patches import patch_sprites
 from open_dread_rando.misc_patches.text_patches import (
+    HintStation,
     apply_text_patches,
     patch_credits,
     patch_hint_audio,
@@ -275,9 +276,6 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
     # Pickups
     patch_pickups(editor, lua_editor, configuration["pickups"], configuration)
 
-    # Hints
-    hint_stations = patch_hints(editor, configuration["hints"]) if "hints" in configuration else []
-
     # Doors
     patch_doors(editor, configuration["door_patches"], configuration["cosmetic_patches"]["shield_versions"])
 
@@ -290,13 +288,18 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
         else:
             patch_individual_tiles(editor, tile_group["actor"], tile_group["tiles"])
 
+    # Hints
+    hint_stations: list[HintStation] = []
+    if "hints" in configuration:
+        patch_hints(editor, configuration["hints"], hint_stations)
+
     # Text patches
     if "text_patches" in configuration:
         apply_text_patches(editor, configuration["text_patches"])
     patch_credits(editor, configuration["spoiler_log"])
 
     # Objective
-    hint_stations.extend(apply_objective_patches(editor, configuration))
+    apply_objective_patches(editor, configuration, hint_stations)
 
     # Cosmetic patches
     if "cosmetic_patches" in configuration:
@@ -317,6 +320,8 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
 
     # Actor patches
     apply_actor_patches(editor, configuration.get("actor_patches"))
+
+    # Generate Network Station audio
     if configuration["cosmetic_patches"]["voice_hints"]:
         patch_hint_audio(editor, hint_stations)
 

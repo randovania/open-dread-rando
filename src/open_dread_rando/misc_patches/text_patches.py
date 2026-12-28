@@ -48,7 +48,7 @@ def apply_text_patches(editor: PatcherEditor, patches: dict[str, str]):
         patch_text(editor, k, v)
 
 
-def patch_hints(editor: PatcherEditor, hints: list[dict]) -> list[HintStation]:
+def patch_hints(editor: PatcherEditor, hints: list[dict], stations: list[HintStation]) -> None:
     # patch mission log titles
     for lvl in {"AQUA", "CAVE", "MAGMA", "FOREST", "LAB", "SANC", "SHIP"}:
         mlog_key = f"MLOG_ADAM_{lvl}"
@@ -56,7 +56,6 @@ def patch_hints(editor: PatcherEditor, hints: list[dict]) -> list[HintStation]:
         new = original.replace("Adam Briefing", "a hint")
         patch_text(editor, mlog_key, new)
 
-    stations = []
     for hint in hints:
         ap_actor = editor.resolve_actor_reference(hint["accesspoint_actor"])
         usable = ap_actor.pComponents.USABLE
@@ -78,7 +77,6 @@ def patch_hints(editor: PatcherEditor, hints: list[dict]) -> list[HintStation]:
         usable.tCaptionList = {hint_id: list(pages) or [f"{hint_id}_PAGE_1"]}
         apply_text_patches(editor, pages)
         stations.append((usable, pages))
-    return stations
 
 
 _VOICE_LOCALES = ("eu_de", "eu_fr", "eu_it", "eu_nl", "eu_ru", "eu_sp", None, "us_en", "us_fr", "us_sp")
@@ -88,8 +86,6 @@ def patch_hint_audio(editor: PatcherEditor, stations: list[HintStation]) -> None
     written = {key for _, hints in stations for key in hints}
     active = {key for usable, _ in stations for captions in usable.tCaptionList.values() for key in captions}
     pages = written & active
-    if not pages:
-        return
 
     for key in sorted(pages):
         stem = key.lower()
