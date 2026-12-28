@@ -21,7 +21,13 @@ from open_dread_rando.misc_patches.actor_patcher import apply_actor_patches
 from open_dread_rando.misc_patches.exefs import patch_exefs
 from open_dread_rando.misc_patches.model_patcher import generate_custom_models
 from open_dread_rando.misc_patches.sprite_patches import patch_sprites
-from open_dread_rando.misc_patches.text_patches import apply_text_patches, patch_credits, patch_hints, patch_text
+from open_dread_rando.misc_patches.text_patches import (
+    apply_text_patches,
+    patch_credits,
+    patch_hint_audio,
+    patch_hints,
+    patch_text,
+)
 from open_dread_rando.misc_patches.tilegroup_patcher import patch_individual_tiles, patch_tilegroup
 from open_dread_rando.misc_patches.tunable_patcher import apply_tunable_patches
 from open_dread_rando.output_config import output_format_for_category, output_paths_for_compatibility
@@ -270,8 +276,7 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
     patch_pickups(editor, lua_editor, configuration["pickups"], configuration)
 
     # Hints
-    if "hints" in configuration:
-        patch_hints(editor, configuration["hints"])
+    hint_stations = patch_hints(editor, configuration["hints"]) if "hints" in configuration else []
 
     # Doors
     patch_doors(editor, configuration["door_patches"], configuration["cosmetic_patches"]["shield_versions"])
@@ -291,7 +296,7 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
     patch_credits(editor, configuration["spoiler_log"])
 
     # Objective
-    apply_objective_patches(editor, configuration)
+    hint_stations.extend(apply_objective_patches(editor, configuration))
 
     # Cosmetic patches
     if "cosmetic_patches" in configuration:
@@ -312,6 +317,7 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
 
     # Actor patches
     apply_actor_patches(editor, configuration.get("actor_patches"))
+    patch_hint_audio(editor, hint_stations)
 
     # remote connector disconnect symbol
     patch_sprites(editor)

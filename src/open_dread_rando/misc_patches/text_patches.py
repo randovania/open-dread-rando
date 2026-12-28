@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import re
 import typing
 
+from adam_tts import synthesize_station
+from construct import Container
 from mercury_engine_data_structures.formats import Txt
+
+from open_dread_rando.logger import LOG
 
 if typing.TYPE_CHECKING:
     from open_dread_rando.patcher_editor import PatcherEditor
+
+HintStation = tuple[Container, dict[str, str]]
 
 # We want to edit all the localization files, not just english
 ALL_TEXT_FILES = {
@@ -41,7 +48,7 @@ def apply_text_patches(editor: PatcherEditor, patches: dict[str, str]):
         patch_text(editor, k, v)
 
 
-def patch_hints(editor: PatcherEditor, hints: list[dict]):
+def patch_hints(editor: PatcherEditor, hints: list[dict]) -> list[HintStation]:
     # patch mission log titles
     for lvl in {"AQUA", "CAVE", "MAGMA", "FOREST", "LAB", "SANC", "SHIP"}:
         mlog_key = f"MLOG_ADAM_{lvl}"
@@ -49,6 +56,7 @@ def patch_hints(editor: PatcherEditor, hints: list[dict]):
         new = original.replace("Adam Briefing", "a hint")
         patch_text(editor, mlog_key, new)
 
+    stations = []
     for hint in hints:
         ap_actor = editor.resolve_actor_reference(hint["accesspoint_actor"])
         usable = ap_actor.pComponents.USABLE
@@ -69,6 +77,38 @@ def patch_hints(editor: PatcherEditor, hints: list[dict]):
 
         usable.tCaptionList = {hint_id: list(pages) or [f"{hint_id}_PAGE_1"]}
         apply_text_patches(editor, pages)
+        stations.append((usable, pages))
+    return stations
+
+
+_VOICE_LOCALES = ("eu_de", "eu_fr", "eu_it", "eu_nl", "eu_ru", "eu_sp", None, "us_en", "us_fr", "us_sp")
+
+
+def patch_hint_audio(editor: PatcherEditor, stations: list[HintStation]) -> None:
+    written = {key for _, hints in stations for key in hints}
+    active = {key for usable, _ in stations for captions in usable.tCaptionList.values() for key in captions}
+    pages = written & active
+    if not pages:
+        return
+
+    for key in sorted(pages):
+        stem = key.lower()
+        if not editor.does_asset_exists(f"system/luts/adam/us_en/{stem}.blut"):
+            LOG.warning("No Network Station voice slot for %s", key)
+            continue
+
+        text = re.sub(r"\{c\d+\}", "", get_text(editor, key)).replace("|", " ").strip()
+        # Spell out E.M.M.I. IDs so the synthesizer doesn't read 03MB as megabytes.
+        text = re.sub(r"(E\.M\.M\.I\.-\d{2})([A-Z])([A-Z])\b", r"\1-\2 \3", text)
+        if not re.search(r"[a-zA-Z0-9]", text):
+            continue
+
+        audio, lut = synthesize_station(text)
+        for index, language in enumerate(_VOICE_LOCALES):
+            if language:
+                suffix = f"_{index}" if index else ""
+                editor.replace_asset(f"sounds/streams/{stem}.dspadpcm{suffix}.bfstm", audio)
+                editor.replace_asset(f"system/luts/adam/{language}/{stem}.blut", lut)
 
 
 _PROJECT_MEMBERS = {

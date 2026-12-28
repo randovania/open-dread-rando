@@ -2,15 +2,15 @@ import copy
 
 from mercury_engine_data_structures.formats.dread_types import CTriggerComponent_EEvent
 
-from open_dread_rando.misc_patches.text_patches import apply_text_patches, patch_text
+from open_dread_rando.misc_patches.text_patches import HintStation, apply_text_patches, patch_text
 from open_dread_rando.patcher_editor import PatcherEditor
 
 
 # when playing with artifacts, ensure that sufficient artifact items are shuffled
 # artifact item IDs follow the pattern "ITEM_RANDO_ARTIFACT_N" where N is an integer in [1, required_artifacts]
-def apply_objective_patches(editor: PatcherEditor, configuration: dict):
+def apply_objective_patches(editor: PatcherEditor, configuration: dict) -> list[HintStation]:
     if configuration["objective"]["required_artifacts"] == 0:
-        return
+        return []
 
     patch_text(
         editor, "RANDO_ARTIFACTS_ALL", r"All Metroid DNA acquired.|{c3}Raven Beak{c0} awaits you in {c5}Itorash{c0}."
@@ -101,3 +101,4 @@ def apply_objective_patches(editor: PatcherEditor, configuration: dict):
     quiet_robe_usable.pComponents.USABLE.tCaptionList = {
         "DIAG_ADAM_LAB_2": list(hints) or ["DIAG_ADAM_LAB_2_PAGE_1"],
     }
+    return [(usable, hints), (quiet_robe_usable.pComponents.USABLE, hints)]
