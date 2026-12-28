@@ -317,7 +317,8 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
 
     # Actor patches
     apply_actor_patches(editor, configuration.get("actor_patches"))
-    patch_hint_audio(editor, hint_stations)
+    if configuration["cosmetic_patches"]["voice_hints"]:
+        patch_hint_audio(editor, hint_stations)
 
     # remote connector disconnect symbol
     patch_sprites(editor)
