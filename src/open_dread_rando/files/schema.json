@@ -297,6 +297,14 @@
                         "type": "string",
                         "pattern": "[A-Z]+?_[0-9]+"
                     },
+                    "audio": {
+                        "description": "Synthesize ADAM audio for this hint.",
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "tts_override": {
+                        "$ref": "#/$defs/tts_override"
+                    },
                     "text": {
                         "type": ["string", "array"],
                         "items": {
@@ -431,11 +439,6 @@
                             "default": "DEFAULT"
                         }
                     }
-                },
-                "voice_hints": {
-                    "description": "Enables synthesized ADAM audio for Network Station hints.",
-                    "type": "boolean",
-                    "default": false
                 },
                 "split_saves": {
                     "description": "When enabled, names save slots after seed's GUID",
@@ -576,6 +579,14 @@
                         "type": "string"
                     },
                     "default": []
+                },
+                "audio": {
+                    "description": "Synthesize ADAM audio for the objective hints.",
+                    "type": "boolean",
+                    "default": false
+                },
+                "tts_override": {
+                    "$ref": "#/$defs/tts_override"
                 }
             },
             "additionalProperties": false,
@@ -947,6 +958,13 @@
     ],
     "additionalProperties": false,
     "$defs": {
+        "tts_override": {
+            "description": "Override the spoken text without changing the captions. A string overrides the first page. An array overrides pages in order. Remaining pages use their captions.",
+            "type": ["string", "array"],
+            "items": {
+                "type": "string"
+            }
+        },
         "scenario_lua_callback": {
             "type": "object",
             "properties": {

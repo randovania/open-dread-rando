@@ -4,15 +4,12 @@ import re
 import typing
 
 from adam_tts import synthesize_station
-from construct import Container
 from mercury_engine_data_structures.formats import Txt
 
 from open_dread_rando.logger import LOG
 
 if typing.TYPE_CHECKING:
     from open_dread_rando.patcher_editor import PatcherEditor
-
-HintStation = tuple[Container, dict[str, str]]
 
 # We want to edit all the localization files, not just english
 ALL_TEXT_FILES = {
@@ -48,7 +45,7 @@ def apply_text_patches(editor: PatcherEditor, patches: dict[str, str]):
         patch_text(editor, k, v)
 
 
-def patch_hints(editor: PatcherEditor, hints: list[dict], stations: list[HintStation]) -> None:
+def patch_hints(editor: PatcherEditor, configuration: dict) -> None:
     # patch mission log titles
     for lvl in {"AQUA", "CAVE", "MAGMA", "FOREST", "LAB", "SANC", "SHIP"}:
         mlog_key = f"MLOG_ADAM_{lvl}"
@@ -56,7 +53,9 @@ def patch_hints(editor: PatcherEditor, hints: list[dict], stations: list[HintSta
         new = original.replace("Adam Briefing", "a hint")
         patch_text(editor, mlog_key, new)
 
-    for hint in hints:
+    text_patches = configuration.get("text_patches", {})
+    objective = configuration["objective"]
+    for hint in configuration["hints"]:
         ap_actor = editor.resolve_actor_reference(hint["accesspoint_actor"])
         usable = ap_actor.pComponents.USABLE
 
@@ -72,30 +71,39 @@ def patch_hints(editor: PatcherEditor, hints: list[dict], stations: list[HintSta
         if isinstance(hint_text, str):
             hint_text = [hint_text]
 
-        pages = {f"{hint_id}_PAGE_{i + 1}": hint for i, hint in enumerate(hint_text)}
+        pages = {}
+        for i, text in enumerate(hint_text, 1):
+            key = f"{hint_id}_PAGE_{i}"
+            pages[key] = text_patches.get(key, text)
 
         usable.tCaptionList = {hint_id: list(pages) or [f"{hint_id}_PAGE_1"]}
         apply_text_patches(editor, pages)
-        stations.append((usable, pages))
+        if objective["required_artifacts"] and objective["hints"] and hint["hint_id"] in ("LAB_2", "SHIP_2"):
+            continue
+        patch_hint_audio(editor, hint, pages)
 
 
 _VOICE_LOCALES = ("eu_de", "eu_fr", "eu_it", "eu_nl", "eu_ru", "eu_sp", None, "us_en", "us_fr", "us_sp")
 
 
-def patch_hint_audio(editor: PatcherEditor, stations: list[HintStation]) -> None:
-    written = {key for _, hints in stations for key in hints}
-    active = {key for usable, _ in stations for captions in usable.tCaptionList.values() for key in captions}
-    pages = written & active
+def patch_hint_audio(editor: PatcherEditor, hint: dict, pages: dict[str, str]) -> None:
+    if not hint["audio"]:
+        return
 
-    for key in sorted(pages):
+    overrides = hint.get("tts_override", [])
+    if isinstance(overrides, str):
+        overrides = [overrides]
+
+    for i, (key, text) in enumerate(pages.items()):
         stem = key.lower()
         if not editor.does_asset_exists(f"system/luts/adam/us_en/{stem}.blut"):
             LOG.warning("No Network Station voice slot for %s", key)
             continue
 
-        text = re.sub(r"\{c\d+\}", "", get_text(editor, key)).replace("|", " ").strip()
-        # Spell out E.M.M.I. IDs so the synthesizer doesn't read 03MB as megabytes.
-        text = re.sub(r"(E\.M\.M\.I\.-\d{2})([A-Z])([A-Z])\b", r"\1-\2 \3", text)
+        if i < len(overrides):
+            text = overrides[i]
+        else:
+            text = re.sub(r"\{c\d+\}", "", text).replace("|", " ").strip()
         if not re.search(r"[a-zA-Z0-9]", text):
             continue
 
