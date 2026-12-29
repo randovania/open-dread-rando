@@ -9,7 +9,8 @@ from open_dread_rando.patcher_editor import PatcherEditor
 # when playing with artifacts, ensure that sufficient artifact items are shuffled
 # artifact item IDs follow the pattern "ITEM_RANDO_ARTIFACT_N" where N is an integer in [1, required_artifacts]
 def apply_objective_patches(editor: PatcherEditor, configuration: dict) -> None:
-    if configuration["objective"]["required_artifacts"] == 0:
+    objective = configuration["objective"]
+    if objective["required_artifacts"] == 0:
         return
 
     patch_text(
@@ -82,9 +83,17 @@ def apply_objective_patches(editor: PatcherEditor, configuration: dict) -> None:
     usable.vDoorsToChange = [itorash.link_for_actor("doorpowerpower_000")]
     usable.wpThermalDevice = ""
 
-    hints = {f"DIAG_ADAM_SHIP_2_PAGE_{i + 1}": hint for i, hint in enumerate(configuration["objective"]["hints"])}
+    hints = {f"DIAG_ADAM_SHIP_2_PAGE_{i + 1}": hint for i, hint in enumerate(objective["hints"])}
     apply_text_patches(editor, hints)
-    patch_hint_audio(editor, configuration["objective"], hints)
+    patch_hint_audio(
+        editor,
+        {
+            "hint_id": "SHIP_2",
+            "text": objective["hints"],
+            "audio": objective["audio"],
+            "tts_override": objective.get("tts_override", []),
+        },
+    )
 
     mlogs = {f"MLOG_ITEM_RANDO_ARTIFACT_{i + 1}": f"Acquired {r'{c1}'}Metroid DNA {i + 1}{r'{c0}'}" for i in range(12)}
     apply_text_patches(editor, mlogs)

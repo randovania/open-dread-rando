@@ -45,6 +45,10 @@ def apply_text_patches(editor: PatcherEditor, patches: dict[str, str]):
         patch_text(editor, k, v)
 
 
+def _as_pages(text: str | list[str]) -> list[str]:
+    return [text] if isinstance(text, str) else text
+
+
 def patch_hints(editor: PatcherEditor, configuration: dict) -> None:
     # patch mission log titles
     for lvl in {"AQUA", "CAVE", "MAGMA", "FOREST", "LAB", "SANC", "SHIP"}:
@@ -63,48 +67,47 @@ def patch_hints(editor: PatcherEditor, configuration: dict) -> None:
         usable.vDoorsToChange = []
         usable.wpThermalDevice = ""
 
+        # The objective patch supplies the SHIP_2 captions and audio for both stations.
+        if objective["required_artifacts"] and objective["hints"] and hint["hint_id"] in {"LAB_2", "SHIP_2"}:
+            continue
+
         # update hint text
         hint_id = f"DIAG_ADAM_{hint['hint_id']}"
+        pages = {f"{hint_id}_PAGE_{i + 1}": text for i, text in enumerate(_as_pages(hint["text"]))}
 
-        hint_text = hint["text"]
-
-        if isinstance(hint_text, str):
-            hint_text = [hint_text]
-
-        pages = {}
-        for i, text in enumerate(hint_text, 1):
-            key = f"{hint_id}_PAGE_{i}"
-            pages[key] = text_patches.get(key, text)
-
-        usable.tCaptionList = {hint_id: list(pages) or [f"{hint_id}_PAGE_1"]}
+        caption_keys = list(pages) or [f"{hint_id}_PAGE_1"]
+        usable.tCaptionList = {hint_id: caption_keys}
         apply_text_patches(editor, pages)
-        if objective["required_artifacts"] and objective["hints"] and hint["hint_id"] in ("LAB_2", "SHIP_2"):
-            continue
-        patch_hint_audio(editor, hint, pages)
+
+        if any(key in text_patches for key in caption_keys):
+            hint = dict(hint, text=[text_patches.get(key, pages.get(key, "")) for key in caption_keys])
+        patch_hint_audio(editor, hint)
 
 
+# Stream suffixes follow this order. Slot 6 has no matching localized BLUT.
 _VOICE_LOCALES = ("eu_de", "eu_fr", "eu_it", "eu_nl", "eu_ru", "eu_sp", None, "us_en", "us_fr", "us_sp")
 
 
-def patch_hint_audio(editor: PatcherEditor, hint: dict, pages: dict[str, str]) -> None:
-    if not hint["audio"]:
+def _spoken_text(text: str) -> str:
+    text = re.sub(r"\{c\d+\}", "", text).replace("|", " ").strip()
+    return text if re.search(r"[a-zA-Z0-9]", text) else ""
+
+
+def patch_hint_audio(editor: PatcherEditor, hint: dict) -> None:
+    if hint["audio"] != "adam_tts":
         return
 
-    overrides = hint.get("tts_override", [])
-    if isinstance(overrides, str):
-        overrides = [overrides]
-
-    for i, (key, text) in enumerate(pages.items()):
+    overrides = _as_pages(hint.get("tts_override", []))
+    for i, caption in enumerate(_as_pages(hint["text"])):
+        key = f"DIAG_ADAM_{hint['hint_id']}_PAGE_{i + 1}"
         stem = key.lower()
         if not editor.does_asset_exists(f"system/luts/adam/us_en/{stem}.blut"):
             LOG.warning("No Network Station voice slot for %s", key)
             continue
 
-        if i < len(overrides):
-            text = overrides[i]
-        else:
-            text = re.sub(r"\{c\d+\}", "", text).replace("|", " ").strip()
-        if not re.search(r"[a-zA-Z0-9]", text):
+        override = overrides[i] if i < len(overrides) else ""
+        text = _spoken_text(override) or _spoken_text(caption)
+        if not text:
             continue
 
         audio, lut = synthesize_station(text)

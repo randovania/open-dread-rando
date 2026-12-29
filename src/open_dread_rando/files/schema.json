@@ -298,9 +298,10 @@
                         "pattern": "[A-Z]+?_[0-9]+"
                     },
                     "audio": {
-                        "description": "Synthesize ADAM audio for this hint.",
-                        "type": "boolean",
-                        "default": false
+                        "description": "Voice to use for this hint.",
+                        "type": "string",
+                        "enum": ["vanilla", "adam_tts"],
+                        "default": "vanilla"
                     },
                     "tts_override": {
                         "$ref": "#/$defs/tts_override"
@@ -581,9 +582,10 @@
                     "default": []
                 },
                 "audio": {
-                    "description": "Synthesize ADAM audio for the objective hints.",
-                    "type": "boolean",
-                    "default": false
+                    "description": "Voice to use for the objective hints.",
+                    "type": "string",
+                    "enum": ["vanilla", "adam_tts"],
+                    "default": "vanilla"
                 },
                 "tts_override": {
                     "$ref": "#/$defs/tts_override"
@@ -959,7 +961,7 @@
     "additionalProperties": false,
     "$defs": {
         "tts_override": {
-            "description": "Override the spoken text without changing the captions. A string overrides the first page. An array overrides pages in order. Remaining pages use their captions.",
+            "description": "Override the spoken text without changing the captions. A string overrides the first page. An array overrides pages in order. Missing overrides and overrides without speakable text use the corresponding caption.",
             "type": ["string", "array"],
             "items": {
                 "type": "string"
