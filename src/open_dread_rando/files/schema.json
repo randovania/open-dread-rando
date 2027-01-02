@@ -297,6 +297,13 @@
                         "type": "string",
                         "pattern": "[A-Z]+?_[0-9]+"
                     },
+                    "audio": {
+                        "$ref": "#/$defs/hint_audio",
+                        "default": "original"
+                    },
+                    "tts_override": {
+                        "$ref": "#/$defs/tts_override"
+                    },
                     "text": {
                         "type": ["string", "array"],
                         "items": {
@@ -571,6 +578,13 @@
                         "type": "string"
                     },
                     "default": []
+                },
+                "audio": {
+                    "$ref": "#/$defs/hint_audio",
+                    "default": "original"
+                },
+                "tts_override": {
+                    "$ref": "#/$defs/tts_override"
                 }
             },
             "additionalProperties": false,
@@ -942,6 +956,18 @@
     ],
     "additionalProperties": false,
     "$defs": {
+        "hint_audio": {
+            "description": "Voice to use for Network Station hints. In adam_tts mode, each voiced page requires a pronounceable caption or override.",
+            "type": "string",
+            "enum": ["original", "adam_tts", "muted"]
+        },
+        "tts_override": {
+            "description": "Override the spoken text without changing the captions. A string overrides the first page. An array overrides pages in order.",
+            "type": ["string", "array"],
+            "items": {
+                "type": ["string", "null"]
+            }
+        },
         "scenario_lua_callback": {
             "type": "object",
             "properties": {

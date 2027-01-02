@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import re
 import typing
 
+from adam_tts import silent_station, synthesize_station
 from mercury_engine_data_structures.formats import Txt
+
+from open_dread_rando.logger import LOG
 
 if typing.TYPE_CHECKING:
     from open_dread_rando.patcher_editor import PatcherEditor
@@ -41,7 +45,11 @@ def apply_text_patches(editor: PatcherEditor, patches: dict[str, str]):
         patch_text(editor, k, v)
 
 
-def patch_hints(editor: PatcherEditor, hints: list[dict]):
+def _as_pages(text: str | list[str | None]) -> list[str]:
+    return [text] if isinstance(text, str) else [page or "" for page in text]
+
+
+def patch_hints(editor: PatcherEditor, configuration: dict) -> None:
     # patch mission log titles
     for lvl in {"AQUA", "CAVE", "MAGMA", "FOREST", "LAB", "SANC", "SHIP"}:
         mlog_key = f"MLOG_ADAM_{lvl}"
@@ -49,7 +57,8 @@ def patch_hints(editor: PatcherEditor, hints: list[dict]):
         new = original.replace("Adam Briefing", "a hint")
         patch_text(editor, mlog_key, new)
 
-    for hint in hints:
+    objective = configuration["objective"]
+    for hint in configuration["hints"]:
         ap_actor = editor.resolve_actor_reference(hint["accesspoint_actor"])
         usable = ap_actor.pComponents.USABLE
 
@@ -57,18 +66,58 @@ def patch_hints(editor: PatcherEditor, hints: list[dict]):
         usable.vDoorsToChange = []
         usable.wpThermalDevice = ""
 
+        # The objective patch supplies the SHIP_2 captions and audio for both stations.
+        if objective["required_artifacts"] and objective["hints"] and hint["hint_id"] in {"LAB_2", "SHIP_2"}:
+            continue
+
         # update hint text
         hint_id = f"DIAG_ADAM_{hint['hint_id']}"
-
-        hint_text = hint["text"]
-
-        if isinstance(hint_text, str):
-            hint_text = [hint_text]
-
-        pages = {f"{hint_id}_PAGE_{i + 1}": hint for i, hint in enumerate(hint_text)}
+        pages = {f"{hint_id}_PAGE_{i + 1}": text for i, text in enumerate(_as_pages(hint["text"]))}
 
         usable.tCaptionList = {hint_id: list(pages) or [f"{hint_id}_PAGE_1"]}
         apply_text_patches(editor, pages)
+        patch_hint_audio(editor, hint)
+
+
+# Stream suffixes follow this order. Slot 6 has no matching localized BLUT.
+_VOICE_LOCALES = ("eu_de", "eu_fr", "eu_it", "eu_nl", "eu_ru", "eu_sp", None, "us_en", "us_fr", "us_sp")
+
+
+def _spoken_text(text: str) -> str:
+    text = re.sub(r"\{c\d+\}", "", text).replace("|", " ").strip()
+    return text if re.search(r"[a-zA-Z0-9]", text) else ""
+
+
+def patch_hint_audio(editor: PatcherEditor, hint: dict) -> None:
+    mode = hint["audio"]
+    if mode == "original":
+        return
+
+    captions = _as_pages(hint["text"]) or [""]
+    overrides = _as_pages(hint.get("tts_override", []))
+    for i, caption in enumerate(captions):
+        key = f"DIAG_ADAM_{hint['hint_id']}_PAGE_{i + 1}"
+        stem = key.lower()
+        if not editor.does_asset_exists(f"system/luts/adam/us_en/{stem}.blut"):
+            LOG.warning("No Network Station voice slot for %s", key)
+            continue
+
+        if mode == "muted":
+            _replace_hint_audio(editor, stem, *silent_station())
+        elif mode == "adam_tts":
+            override = overrides[i] if i < len(overrides) else ""
+            text = _spoken_text(override) or _spoken_text(caption)
+            if not text:
+                raise ValueError(f"No pronounceable text for {key}")
+            _replace_hint_audio(editor, stem, *synthesize_station(text))
+
+
+def _replace_hint_audio(editor: PatcherEditor, stem: str, audio: bytes, lut: bytes) -> None:
+    for index, language in enumerate(_VOICE_LOCALES):
+        if language:
+            suffix = f"_{index}" if index else ""
+            editor.replace_asset(f"sounds/streams/{stem}.dspadpcm{suffix}.bfstm", audio)
+            editor.replace_asset(f"system/luts/adam/{language}/{stem}.blut", lut)
 
 
 _PROJECT_MEMBERS = {

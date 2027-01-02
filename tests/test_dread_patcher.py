@@ -1,8 +1,10 @@
 from unittest.mock import MagicMock
 
+import pytest
 from mercury_engine_data_structures.formats.brfld import ActorLayer
 
 from open_dread_rando import dread_patcher
+from open_dread_rando.misc_patches import text_patches
 from open_dread_rando.specific_patches.mass_delete_actors import mass_delete_actors
 
 
@@ -123,3 +125,29 @@ def test_mass_delete_actors(patcher_editor):
     cubemap_010_link = patcher_editor.build_link("cubemap_010", "base_010_light", ActorLayer.LIGHTS)
 
     assert len(lab_light_011) == 3 and len(lab_light_001) == 0 and cubemap_010_link in lab_light_010
+
+
+@pytest.mark.parametrize("mode", ["original", "muted", "adam_tts"])
+def test_patch_hint_audio(mocker, caplog, mode):
+    editor = MagicMock()
+    editor.does_asset_exists.side_effect = [True, True, False]
+    mocker.patch.object(text_patches, "silent_station", return_value=(b"silence", b"flat"))
+    synthesize = mocker.patch.object(text_patches, "synthesize_station", return_value=(b"voice", b"speech"))
+    hint = {"hint_id": "AQUA_1", "audio": mode, "text": ["{c1}Morph{c0}|Ball", "...", "Extra"]}
+
+    if mode == "adam_tts":
+        hint["tts_override"] = ["...", "Sam-us"]
+    text_patches.patch_hint_audio(editor, hint)
+
+    if mode == "original":
+        assert not editor.mock_calls
+        return
+    if mode == "adam_tts":
+        assert synthesize.call_args_list == [mocker.call("Morph Ball"), mocker.call("Sam-us")]
+    assert "No Network Station voice slot for DIAG_ADAM_AQUA_1_PAGE_3" in caplog.text
+    assert editor.replace_asset.call_count == 36  # 2 pages, 9 voice slots and 9 .blut files per page
+
+
+def test_patch_hint_audio_unpronounceable():
+    with pytest.raises(ValueError, match="DIAG_ADAM_CAVE_1_PAGE_1$"):
+        text_patches.patch_hint_audio(MagicMock(), {"hint_id": "CAVE_1", "audio": "adam_tts", "text": "..."})

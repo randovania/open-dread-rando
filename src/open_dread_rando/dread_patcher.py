@@ -271,7 +271,7 @@ def apply_patches(editor: PatcherEditor, lua_editor: LuaEditor, configuration: d
 
     # Hints
     if "hints" in configuration:
-        patch_hints(editor, configuration["hints"])
+        patch_hints(editor, configuration)
 
     # Doors
     patch_doors(editor, configuration["door_patches"], configuration["cosmetic_patches"]["shield_versions"])
